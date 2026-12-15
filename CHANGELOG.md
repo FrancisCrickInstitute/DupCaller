@@ -5,6 +5,7 @@ All notable changes to DupCaller are recorded here, most recent first.
 ## [Unreleased]
 
 ### Changed (Crick fork)
+- Nextflow: the DupCaller image is `ghcr.io/alexandrovlab/dupcaller:1.2.13` (was 1.2.12), which fixes the SBS damage-matrix overflow and so changes calls; see [1.2.13].
 - Nextflow: `DupCaller.nf` is split into one module per process under `nextflow/modules/local/`, each naming its container and carrying a `stub:` block. The commands each process runs are unchanged.
 - Nextflow: requires 26.04.0 or later. The boolean parameters are typed, so `--tumor_only false` on the command line is read as a boolean, and an undeclared parameter is refused at launch.
 - Nextflow: `pipeline.config` is removed; `nextflow.config` holds every default and is read automatically, so no `-c` file is needed. Resource caps use `resourceLimits`; `threads` defaults to 16.
@@ -23,6 +24,8 @@ All notable changes to DupCaller are recorded here, most recent first.
 - Nextflow: a sample's lanes, one sample-map row each, are joined before trimming; a lane with an empty file is skipped with a warning (the lab's `merge_fastqs.sh`).
 - Nextflow: duplicate-marked BAMs, indexes and MarkDuplicates metrics are published to `<outdir>/bam/` (`publish_bams`), and `--from_bams <dir>` calls again from them without trimming or aligning (the lab's `call_variants.nf`).
 - `just compare-to <ref>`: every published file of every mock case at `<ref>` and here (`tests/mock_pipeline/compare_runs.py`).
+
+## [1.2.13] - 2026-11-19
 
 ### Added
 - Nextflow: `premade = "hg38"` / `"mm39"` (`--premade hg38` on the command line, `-G` in `examples/run_dupcaller_sample.sh`) replaces `reference`: the run downloads that genome's reference FASTA, DupCaller index, germline VCF and noise mask(s) (listed in `nextflow/assets/premade/<genome>.tsv`) with `gdown`, checks md5s where the source publishes them, unpacks and faidx-indexes the FASTA, stops before alignment if the DupCaller index does not match this DupCaller version, and builds the bwa-mem2 index. Everything is kept in `premade_dir` and reused by later runs. mm39 uses the germline VCF of `premade_strain` (none if unset) and calls chr1-chr19 + chrX unless `regions` is changed; `germline_vcf`/`noise_mask`, if set, replace the premade ones.
@@ -57,6 +60,9 @@ All notable changes to DupCaller are recorded here, most recent first.
 
 ### Fixed
 - Nextflow: `max_cpus`, `max_memory` and `max_time` set in `pipeline.config` (or any later `-c` file, including `examples/run_dupcaller_sample.sh`'s `-M`) were ignored: `check_max` read `nextflow.config`'s own params, which never has them, so no request was capped (only `--max_*` on the command line or `-params-file` worked). The directive closures now pass their params to `check_max`. Requests above a cap now get the cap, including on retries (e.g. `CALL_VARIANTS`' second retry asks for `max_time`, 120 h by default, rather than 192 h).
+- `call`: the SBS damage (single-strand mismatch, SSM) matrix `{sample}.dmg.tn.txt` misbinned every site whose reference or single-strand allele is G. The index's reference and trinucleotide arrays are uint8, so the matrix index trinucleotide + allele × 96 overflowed for G (3 × 96 = 288 wrapped to 32). Those sites were counted in the wrong cell of the matrix or fell outside the rows kept, which roughly halved the C-context damage opportunity and roughly doubled C>N damage rates. The index is now cast to int64 first. This changes the learned damage profile and therefore calls; the SRD (`.amp.tn.srd.txt`) path was not affected. Error profiles learned by earlier versions and reused with `-E` keep the old damage matrix; relearn them.
+- The bundled low-coverage fallback profiles `src/ERROR/fallback_latest.*.txt` were regenerated from a mM-H 40mM-72h run learned with the fix above; the previous `fallback_latest.dmg.tn.txt` carried the same halved C-context damage opportunity. Contexts with fewer than 1000 observations take their zero-count error rates from these profiles, so calls in such contexts can shift slightly.
+- `estimate`: gene-bed chromosomes absent from `{sample}_coverage.bed.gz` (e.g. chrY for a reference or sample without it) are skipped with a warning instead of crashing the tabix fetch.
 
 ## [1.2.12] - 2026-10-15
 
