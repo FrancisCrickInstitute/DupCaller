@@ -152,7 +152,7 @@ params {
 ```
 
 An index built by another DupCaller version may not be read: DupCaller
-1.2.12 refuses one without its current index version, which an index
+1.2.12 and later refuse one without their current index version, which an index
 from 1.1.x lacks. Build the folder with the DupCaller image the pipeline
 runs.
 
@@ -240,7 +240,7 @@ does not rerun alignment.
 
 | Process | Image |
 |---|---|
-| `TRIM_BARCODES`, `CALL_VARIANTS`, `ESTIMATE_BURDEN`, `INDEX_REFERENCE` | `params.dupcaller_container`, default `ghcr.io/alexandrovlab/dupcaller:1.2.12` |
+| `TRIM_BARCODES`, `CALL_VARIANTS`, `ESTIMATE_BURDEN`, `INDEX_REFERENCE` | `params.dupcaller_container`, default `ghcr.io/alexandrovlab/dupcaller:1.2.13` |
 | `BWA_MEM2_SORT` | `community.wave.seqera.io/library/bwa-mem2_htslib_samtools` (bwa-mem2 2.3, samtools 1.22.1) |
 | `BWA_MEM2_INDEX` | `quay.io/biocontainers/bwa-mem2` 2.3 |
 | `MARK_DUPLICATES` | `quay.io/biocontainers/gatk4` 4.3.0.0 |
