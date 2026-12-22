@@ -4,7 +4,10 @@ process MARK_DUPLICATES {
     // 4.3.0.0--py36hdfd78af_0
     container 'quay.io/biocontainers/gatk4@sha256:49f91bc0fcb704271c18a519715bf161141c0a00be4cf49c7ef2866de1f59a46'
     // Kept for calling again later without realigning (DupCaller.nf --from_bams).
-    publishDir "${params.outdir}/bam", mode: 'copy', enabled: params.publish_bams.toString() != 'false'
+    // By default -resume leaves an existing file alone, even one cut off when an earlier head
+    // job was killed mid-copy. 'lenient' replaces a BAM only when its size is wrong.
+    publishDir "${params.outdir}/bam", mode: 'copy', pattern: '*.bam', overwrite: 'lenient', enabled: params.publish_bams.toString() != 'false'
+    publishDir "${params.outdir}/bam", mode: 'copy', pattern: '*.{bai,txt}', overwrite: true, enabled: params.publish_bams.toString() != 'false'
 
     input:
     tuple val(sample_id), val(type), path(bam), path(bai)
