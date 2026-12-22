@@ -169,6 +169,21 @@ def test_build_reference_never_writes_into_the_folder_an_entry_names(run):
     assert not ran
 
 
+def test_reference_with_alternate_contigs_needs_its_alt_file(run, tmp_path):
+    (tmp_path / "ref.fa.fai").write_text("chr1\t9\t6\t9\t10\nchr1_KI270762v1_alt\t9\t30\t9\t10\n")
+    code, output, ran = run(*TUMOR_REF, "--tumor_only")
+    assert code != 0, output
+    assert "ref.fa.alt" in output
+    assert not ran
+
+    touch(tmp_path, "ref.fa.alt")
+    code, output, ran = run(*TUMOR_REF, "--tumor_only")
+    assert code == 0, output
+    assert ran == TUMOR
+    align = [d for d in (tmp_path / "work1").glob("*/*") if "BWA_MEM2_SORT" in (d / ".command.run").read_text()]
+    assert [(d / "ref.fa.alt").exists() for d in align] == [True]
+
+
 def test_lanes_are_joined_and_an_empty_lane_skipped(run, tmp_path):
     code, output, ran = run("--sample_map", "lanes.map", "--reference", "ref.fa")
     assert code == 0, output

@@ -128,6 +128,12 @@ entry names as its own `genome_base`, so a run needs only `--genome hg38`.
 | `<fasta>.{0123,amb,ann,bwt.2bit.64,pac}` | `BWA_MEM2_INDEX`: `bwa-mem2 index` | About 28 bytes of RAM per base, about 90 GB for GRCh38 |
 | `<fasta>.fai` | `FAIDX` | Only when the FASTA has no `.fai` beside it |
 
+A FASTA with alternate contigs, such as hg38's, also needs bwa's `.alt` file
+for that reference as `<fasta>.alt` in the folder. `build_reference.nf` does
+not make it, and `DupCaller.nf` stops at launch without it, because reads that
+match both a chromosome and an alternate contig would lose their mapping
+quality.
+
 A file already in the folder is not built again, so a rerun after a
 failure picks up where it stopped. Every run then reads the genome with:
 

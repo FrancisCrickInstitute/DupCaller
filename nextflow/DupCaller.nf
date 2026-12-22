@@ -161,7 +161,12 @@ workflow {
               (params.genome
                   ? "Build them once with: nextflow run nextflow/build_reference.nf --genome ${params.genome} --genome_base DIR"
                   : "Build them beside the FASTA (samtools faidx, DupCaller.py index, bwa-mem2 index), or use --genome")
-    def bwa_index = bwaMem2IndexSuffixes().collect { file("${prefix}${it}") }
+    // Without <prefix>.alt, bwa-mem2 takes an alternate contig for a repeat of the chromosome:
+    // reads matching both get a mapping quality near 0 and DupCaller drops them.
+    def alt = file("${prefix}.alt")
+    if (!alt.exists() && !params.from_bams && file(fai).readLines().any { it.split('\t')[0].endsWith('_alt') })
+        error "${fasta.name} has alternate contigs but no ${alt}: put the .alt file bwa publishes for this reference there, or use a FASTA without alternate contigs"
+    def bwa_index = bwaMem2IndexSuffixes().collect { file("${prefix}${it}") } + (alt.exists() ? [alt] : [])
     def dc_index  = [file(fai)] + dupcallerIndexSuffixes().collect { file("${prefix}${it}") }
 
     // Each sample's own normal is aligned unless normal_bam (one normal for every
