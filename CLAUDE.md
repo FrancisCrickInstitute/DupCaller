@@ -71,7 +71,7 @@ Run the pipeline as `NXF_VER=26.04.6 nextflow run nextflow/DupCaller.nf -profile
 ## Not yet settled
 
 - `conf/genomes.config` has no paths for mm39 yet: fill in its core Crick files, then run
-  `build_reference.nf` once. hg38 is built in the Rouhani lab's hub, the default `genome_base`. NEMO
+  `build_reference.nf` once. hg38 is built in the Rouhani lab's hub, its entry's `genome_base`. NEMO
   settings come from nf-core's `crick` profile alone; this repo has no NEMO config of its own.
 - Work items live in `FrancisCrickInstitute/pipelines-technology-ops`, because issues are disabled
   on this fork: #157 for this restructure, #158 for deployment and the Airflow integration.

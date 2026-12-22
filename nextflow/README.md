@@ -113,12 +113,13 @@ What DupCaller adds to a genome is built once, by `build_reference.nf`,
 into a folder of its own:
 
 ```bash
-nextflow run nextflow/build_reference.nf -profile crick --genome hg38
+nextflow run nextflow/build_reference.nf -profile crick \
+    --genome hg38 --genome_base /path/to/dupcaller_genomes
 ```
 
-`genome_base` defaults to the Rouhani lab's pipeline hub on NEMO, where hg38
-is already built. Elsewhere, give your own folder with `--genome_base` and
-your own paths for the genome, as below. mm39 has no paths yet.
+hg38 is already built in the Rouhani lab's pipeline hub on NEMO, which its
+entry names as its own `genome_base`, so a run needs only `--genome hg38`.
+`--genome_base` reads another folder instead. mm39 has no paths yet.
 
 | Built into `<genome_base>/<genome>/` | Step | Notes |
 |---|---|---|
@@ -220,7 +221,9 @@ the genome, and calling time grows faster than BAM size: at 16 CPUs a
 A task killed for memory or time (exit 137, 140, 143, 104, 134 or 139) is
 retried twice with the request scaled by the attempt number, but no task
 asks for more than 72 h, the longest NEMO extends a job to. `CALL_VARIANTS`
-asks for 72 h at once, so it is not retried at the time limit (exit 140).
+asks for 72 h at once, so it is not retried at the time limit (exit 140);
+`BWA_MEM2_SORT` and `MARK_DUPLICATES` go from 48 h to 72 h and are retried
+at it once.
 `max_cpus`, `max_memory` and `max_time` cap every request; the `crick`
 profile sets them for NEMO.
 

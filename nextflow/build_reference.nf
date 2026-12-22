@@ -16,6 +16,7 @@ workflow {
     main:
     if (!params.genome) error "params.genome is required: the conf/genomes.config entry to build, e.g. --genome hg38"
     def spec   = genomeSpec()
+    if (!params.genome_base) error "params.genome_base is required: the folder to build ${params.genome} into"
     def fasta  = file(spec.fasta, checkIfExists: true)
     def prefix = indexPrefix(fasta)
     file("${params.genome_base}/${params.genome}").mkdirs()

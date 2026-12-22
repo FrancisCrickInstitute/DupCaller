@@ -47,8 +47,10 @@ def run(tmp_path):
     touch(tmp_path / "core", "toy.fa", "germline.vcf.gz", "germline.vcf.gz.tbi", "noise.bed.gz", "noise.bed.gz.tbi")
     core = tmp_path / "core"
     (tmp_path / "toy.config").write_text(
-        f'params {{ genome_base = null; genomes {{ toy {{ fasta = "{core}/toy.fa"; germline_vcf = "{core}/germline.vcf.gz"; '
-        f'noise_mask = ["{core}/noise.bed.gz"]; regions = "chr1" }} }} }}\n')
+        f'params {{ genomes {{ toy {{ fasta = "{core}/toy.fa"; germline_vcf = "{core}/germline.vcf.gz"; '
+        f'noise_mask = ["{core}/noise.bed.gz"]; regions = "chr1" }}; '
+        f'built {{ fasta = "{core}/toy.fa"; genome_base = "{tmp_path}/genomes" }} }} }}\n')
+    touch(tmp_path / "genomes" / "built", "toy.fa.fai", *(f"toy.fa.{s}" for s in BWA + H5))
     (tmp_path / "sample.map").write_text(
         "sample_id\ttumor_fastq_1\ttumor_fastq_2\tnormal_fastq_1\tnormal_fastq_2\nS1\tt1.fq\tt2.fq\tn1.fq\tn2.fq\n")
     (tmp_path / "tumor.map").write_text("sample_id\ttumor_fastq_1\ttumor_fastq_2\nS1\tt1.fq\tt2.fq\n")
@@ -102,10 +104,11 @@ TOY = ["--genome", "toy", "--genome_base", "genomes"]
     ([*TUMOR_REF, "--normal_bam", "normal.bam", "--tumor_only", "false"], TUMOR),
     ([*REF, "--protocol", "META-CS", "--barcode_list", "barcodes.txt"], FULL),
     (["--sample_map", "lanes.map", "--reference", "ref.fa"], FULL),
+    (["--sample_map", "sample.map", "--genome", "built"], FULL),
     ([*REF, "--from_bams", "bam"], {"CALL_VARIANTS": 1, "ESTIMATE_BURDEN": 1}),
     ([*TUMOR_REF, "--from_bams", "bam", "--tumor_only"], {"CALL_VARIANTS": 1, "ESTIMATE_BURDEN": 1}),
 ], ids=["matched_normal", "optional_resources", "tumor_only", "shared_normal_bam", "boolean_false", "metacs",
-        "lanes", "from_bams", "from_bams_tumor_only"])
+        "lanes", "genome_names_its_base", "from_bams", "from_bams_tumor_only"])
 def test_mode_runs_its_processes(run, args, expected):
     code, output, ran = run(*args)
     assert code == 0, output
@@ -159,6 +162,13 @@ def test_build_reference_writes_only_derived_files_then_the_genome_runs(run, tmp
     assert ran == FULL
 
 
+def test_build_reference_never_writes_into_the_folder_an_entry_names(run):
+    code, output, ran = run("--genome", "built", script=BUILD)
+    assert code != 0, output
+    assert "params.genome_base is required" in output
+    assert not ran
+
+
 def test_lanes_are_joined_and_an_empty_lane_skipped(run, tmp_path):
     code, output, ran = run("--sample_map", "lanes.map", "--reference", "ref.fa")
     assert code == 0, output
@@ -191,8 +201,8 @@ def test_resume_replaces_a_bam_cut_off_while_it_was_published(run, tmp_path):
     assert [p.name for p in published.iterdir() if p.read_text() == "cut off"] == []
 
 
-@pytest.mark.parametrize("process, attempts", [("TRIM_BARCODES", 3), ("CALL_VARIANTS", 1)])
-def test_slurm_time_limit_is_retried_unless_the_task_already_asks_for_the_longest(run, tmp_path, process, attempts):
+@pytest.mark.parametrize("process, attempts", [("TRIM_BARCODES", 3), ("BWA_MEM2_SORT", 2), ("CALL_VARIANTS", 1)])
+def test_slurm_time_limit_is_retried_only_while_the_limit_grows(run, tmp_path, process, attempts):
     (tmp_path / "limit.config").write_text(f"process {{ withName: '{process}' {{ beforeScript = 'exit 140' }} }}\n")
     code, output, ran = run(*TUMOR_REF, "--tumor_only", "-c", "limit.config")
     assert code != 0, output

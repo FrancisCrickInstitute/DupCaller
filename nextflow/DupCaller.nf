@@ -159,7 +159,7 @@ workflow {
     if (missing)
         error "missing index files for ${fasta.name}: ${missing.join(', ')}. " +
               (params.genome
-                  ? "Build them once with: nextflow run nextflow/build_reference.nf --genome ${params.genome} --genome_base ${params.genome_base}"
+                  ? "Build them once with: nextflow run nextflow/build_reference.nf --genome ${params.genome} --genome_base DIR"
                   : "Build them beside the FASTA (samtools faidx, DupCaller.py index, bwa-mem2 index), or use --genome")
     def bwa_index = bwaMem2IndexSuffixes().collect { file("${prefix}${it}") }
     def dc_index  = [file(fai)] + dupcallerIndexSuffixes().collect { file("${prefix}${it}") }
