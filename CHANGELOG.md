@@ -2,9 +2,16 @@
 
 All notable changes to DupCaller are recorded here, most recent first.
 
-## [Unreleased]
+## [1.2.13-crick.1] - 2026-12-24
+
+### Fixed (Crick fork)
+- Nextflow: the reference's `.alt` file is passed to bwa-mem2, and a reference with alternate contigs but no `.alt` file is refused at launch. Without it, reads that match both a chromosome and an alternate contig lost their mapping quality and were dropped, so BAMs aligned earlier need realigning from FASTQ.
+- Nextflow: `-resume` replaces a published BAM of the wrong size, and `--from_bams` refuses a truncated one.
 
 ### Changed (Crick fork)
+- Nextflow: `--genome hg38` needs no `--genome_base` on NEMO; its `conf/genomes.config` entry names the folder. `build_reference.nf` still requires it.
+- Nextflow: `TRIM_BARCODES` requests 24 h, and a task killed at its time limit is retried while the limit can still grow.
+- Releases of this fork are tagged `vX.Y.Z-crick.N` by `release-crick.yml`; `release.yml` runs only in upstream's repository.
 - Nextflow: the DupCaller image is `ghcr.io/alexandrovlab/dupcaller:1.2.13` (was 1.2.12), which fixes the SBS damage-matrix overflow and so changes calls; see [1.2.13].
 - Nextflow: `DupCaller.nf` is split into one module per process under `nextflow/modules/local/`, each naming its container and carrying a `stub:` block. The commands each process runs are unchanged.
 - Nextflow: requires 26.04.0 or later. The boolean parameters are typed, so `--tumor_only false` on the command line is read as a boolean, and an undeclared parameter is refused at launch.

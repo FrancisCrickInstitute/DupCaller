@@ -64,9 +64,11 @@ Run the pipeline as `NXF_VER=26.04.6 nextflow run nextflow/DupCaller.nf -profile
   `build_reference.nf` writes only derived files (indexes, the repeat table, a missing `.fai`) into
   `<genome_base>/<genome>/`, named after the FASTA. `DupCaller.nf` builds no index: a genome
   without its folder stops at launch with the build command.
-- **The DupCaller version is written three times:** `__version__` in `src/DupCaller_sub/__init__.py`,
-  and the `dupcaller_container` tag and `manifest.version` in `nextflow/nextflow.config`.
-  `release.yml` fails the release when they disagree.
+- **A Crick release is a tag `vX.Y.Z-crick.N` on `crick`,** where X.Y.Z is the DupCaller version.
+  `manifest.version` in `nextflow/nextflow.config` is the tag without its `v`; `__version__` in
+  `src/DupCaller_sub/__init__.py` and the `dupcaller_container` tag are X.Y.Z. `release-crick.yml`
+  fails the release when they disagree, or when `src/` differs from the image's source commit.
+  `release.yml` is upstream's and does nothing here.
 
 ## Not yet settled
 
@@ -76,8 +78,7 @@ Run the pipeline as `NXF_VER=26.04.6 nextflow run nextflow/DupCaller.nf -profile
 - Work items live in `FrancisCrickInstitute/pipelines-technology-ops`, because issues are disabled
   on this fork: #157 for this restructure, #158 for deployment and the Airflow integration.
 - The DupCaller image is upstream's `ghcr.io/alexandrovlab/dupcaller`, which is correct while
-  `crick` carries no change to `src/`. `release.yml` still publishes to that registry, which this
-  fork cannot write to. The first Python change on `crick` needs a Crick image and that workflow
-  repointed.
+  `crick` carries no change to `src/`. The first Python change on `crick` needs a Crick image, and
+  `release-crick.yml` to build and publish it.
 - The pipeline is not under [proteus](https://github.com/FrancisCrickInstitute/proteus), unlike
   chandra, castor and altair. The stub blocks and `tests/nextflow/` are the starting point for it.

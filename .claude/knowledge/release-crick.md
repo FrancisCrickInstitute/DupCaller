@@ -1,9 +1,9 @@
 # Releasing crick · type: gotcha
-**Rule:** until ops#161 settles a Crick tag scheme, a release is a merge into `crick` and nothing
-else: no tag, no GitHub release; the pipeline runs upstream's published image.
+**Rule:** a release is a tag `vX.Y.Z-crick.N` on `crick`, pushed after the pull request that set
+`manifest.version` to it has merged. `release-crick.yml` tests it and makes the GitHub release; the
+pipeline runs upstream's published image.
 **Why:**
-- `release.yml` fires on any `v*` tag and publishes to `ghcr.io/alexandrovlab`, which the fork
-  cannot write: a tag pushed here fails the release.
+- A plain `vX.Y.Z` tag is upstream's: on this fork `release.yml` skips every job, so no release is made.
 - A PR that carries an upstream merge goes into `crick` with a merge commit, never a squash. A
   squash drops `upstream/main` from `crick`'s history, so the next `main` into `crick` merge
   re-applies the same changes and conflicts again.
