@@ -1,0 +1,79 @@
+name: Release Crick pipeline
+
+# Releases the pipeline on `crick` from a tag vX.Y.Z-crick.N, where X.Y.Z is
+# the DupCaller version and N counts the Crick releases made on it. No image
+# is built: the pipeline runs upstream's published image, so the release fails
+# if src/ or setup.py differ from the commit that image was built from.
+#
+# To release:
+#   1. In a pull request into crick, set manifest.version in
+#      nextflow/nextflow.config to X.Y.Z-crick.N and head the CHANGELOG entry
+#      with it.
+#   2. After the merge: git tag vX.Y.Z-crick.N origin/crick
+#      && git push origin vX.Y.Z-crick.N
+
+on:
+  push:
+    tags: ["v*-crick.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.version.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: The tag must be on crick and match the versions in the code
+        id: version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          base="${tag%-crick.*}"
+          pkg=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/DupCaller_sub/__init__.py)
+          image=$(sed -n "s/^ *dupcaller_container = '\(.*\)'/\1/p" nextflow/nextflow.config)
+          manifest=$(sed -n "s/^ *version  *= '\(.*\)'/\1/p" nextflow/nextflow.config)
+          echo "tag=$tag __version__=$pkg dupcaller_container=$image manifest.version=$manifest"
+          if [ "$tag" != "$manifest" ] || [ "$base" != "$pkg" ] || [ "$base" != "${image##*:}" ]; then
+            echo "::error::$GITHUB_REF_NAME needs manifest.version $tag (is $manifest), and __version__ (is $pkg) and the dupcaller_container tag (is ${image##*:}) at $base"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/crick; then
+            echo "::error::$GITHUB_REF_NAME is not on crick"
+            exit 1
+          fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+      - name: The image must be built from this src/
+        env:
+          IMAGE: ${{ steps.version.outputs.image }}
+        run: |
+          docker pull -q "$IMAGE"
+          rev=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")
+          echo "$IMAGE was built from $rev"
+          if ! git diff --exit-code --stat "$rev" HEAD -- src setup.py; then
+            echo "::error::src/ or setup.py differ from $rev, which $IMAGE was built from: this release needs its own image"
+            exit 1
+          fi
+
+  test:
+    needs: check
+    uses: ./.github/workflows/nextflow-mock.yml
+    with:
+      image: ${{ needs.check.outputs.image }}
+      nextflow-version: "26.04.6"
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

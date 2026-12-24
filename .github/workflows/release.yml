@@ -27,6 +27,9 @@ env:
 
 jobs:
   check-version:
+    # Only upstream can write to REGISTRY_IMAGE. The Crick fork releases with
+    # release-crick.yml; the other jobs need this one, so they are skipped too.
+    if: github.repository == 'AlexandrovLab/DupCaller'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
