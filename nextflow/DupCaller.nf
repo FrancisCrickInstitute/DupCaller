@@ -93,6 +93,16 @@ def indexed(p, param_name) {
     [file(p, checkIfExists: true), file("${p}.tbi", checkIfExists: true)]
 }
 
+// Every complete BAM ends with this empty BGZF block; samtools quickcheck looks for the same one.
+def isTruncated(bam) {
+    def eof = '1f8b08040000000000ff0600424302001b0003000000000000000000'.decodeHex().toList()
+    if (bam.size() < eof.size()) return true
+    new RandomAccessFile(bam.toFile(), 'r').withCloseable { f ->
+        f.seek(f.length() - eof.size())
+        eof != eof.collect { f.readByte() }
+    }
+}
+
 // A sample's reads may span several rows, one per lane: each row adds a tumour
 // lane, and a normal lane when its normal_fastq_1/2 are filled. A lane with an
 // empty file is skipped with a warning, as are repeats of a lane already listed.
@@ -149,9 +159,14 @@ workflow {
     if (missing)
         error "missing index files for ${fasta.name}: ${missing.join(', ')}. " +
               (params.genome
-                  ? "Build them once with: nextflow run nextflow/build_reference.nf --genome ${params.genome} --genome_base ${params.genome_base}"
+                  ? "Build them once with: nextflow run nextflow/build_reference.nf --genome ${params.genome} --genome_base DIR"
                   : "Build them beside the FASTA (samtools faidx, DupCaller.py index, bwa-mem2 index), or use --genome")
-    def bwa_index = bwaMem2IndexSuffixes().collect { file("${prefix}${it}") }
+    // Without <prefix>.alt, bwa-mem2 takes an alternate contig for a repeat of the chromosome:
+    // reads matching both get a mapping quality near 0 and DupCaller drops them.
+    def alt = file("${prefix}.alt")
+    if (!alt.exists() && !params.from_bams && file(fai).readLines().any { it.split('\t')[0].endsWith('_alt') })
+        error "${fasta.name} has alternate contigs but no ${alt}: put the .alt file bwa publishes for this reference there, or use a FASTA without alternate contigs"
+    def bwa_index = bwaMem2IndexSuffixes().collect { file("${prefix}${it}") } + (alt.exists() ? [alt] : [])
     def dc_index  = [file(fai)] + dupcallerIndexSuffixes().collect { file("${prefix}${it}") }
 
     // Each sample's own normal is aligned unless normal_bam (one normal for every
@@ -166,8 +181,10 @@ workflow {
     def markdup_ch = params.from_bams
         ? rows_ch.map { row -> row.sample_id }.unique().flatMap { sid ->
               types.collect { type ->
-                  def bam = "${params.from_bams}/${sid}_${type}.mkdped.bam"
-                  [sid, type, file(bam, checkIfExists: true), file("${bam}.bai", checkIfExists: true)]
+                  def bam = file("${params.from_bams}/${sid}_${type}.mkdped.bam", checkIfExists: true)
+                  if (isTruncated(bam))
+                      error "${bam} is truncated: it has no BAM end-of-file block. Rerun the run that published it with -resume to copy it again."
+                  [sid, type, bam, file("${bam}.bai", checkIfExists: true)]
               }
           }
         : alignReads(rows_ch, types, fasta, bwa_index, s.barcode_pattern)

@@ -31,7 +31,7 @@ builds the indexes `DupCaller.nf` reads (see
 nextflow run nextflow/DupCaller.nf \
     -profile crick \
     --sample_map sample.map \
-    --genome hg38 --genome_base /path/to/genomes \
+    --genome hg38 \
     --protocol renanoseq \
     --outdir results -resume
 ```
@@ -91,7 +91,7 @@ again with other settings, without trimming and aligning again, point
 
 ```bash
 nextflow run nextflow/DupCaller.nf -profile crick \
-    --sample_map sample.map --genome hg38 --genome_base /path/to/dupcaller_genomes \
+    --sample_map sample.map --genome hg38 \
     --from_bams results/bam --max_af 0.2 --outdir results_maf0.2
 ```
 
@@ -99,6 +99,10 @@ Only the sample map's `sample_id` column is read. Each sample's
 `<sample_id>_tumor.mkdped.bam`, and `<sample_id>_normal.mkdped.bam` unless
 `tumor_only` or `normal_bam` is set, must be in the folder. This replaces
 the lab's `call_variants.nf`.
+
+If the Nextflow head job is killed while a BAM is being copied, the copy in
+`${outdir}/bam/` is cut off. `--from_bams` stops at launch on such a BAM and
+names it; rerunning the original run with `-resume` copies it again.
 
 ## Reference genomes
 
@@ -113,6 +117,10 @@ nextflow run nextflow/build_reference.nf -profile crick \
     --genome hg38 --genome_base /path/to/dupcaller_genomes
 ```
 
+hg38 is already built in the Rouhani lab's pipeline hub on NEMO, which its
+entry names as its own `genome_base`, so a run needs only `--genome hg38`.
+`--genome_base` reads another folder instead. mm39 has no paths yet.
+
 | Built into `<genome_base>/<genome>/` | Step | Notes |
 |---|---|---|
 | `<fasta>.repeats.tsv` | `REPEATS`: `PERF -m 2 -M 10 -u 2` | Skipped when the genome entry gives `repeat_tsv` |
@@ -120,12 +128,17 @@ nextflow run nextflow/build_reference.nf -profile crick \
 | `<fasta>.{0123,amb,ann,bwt.2bit.64,pac}` | `BWA_MEM2_INDEX`: `bwa-mem2 index` | About 28 bytes of RAM per base, about 90 GB for GRCh38 |
 | `<fasta>.fai` | `FAIDX` | Only when the FASTA has no `.fai` beside it |
 
+A FASTA with alternate contigs, such as hg38's, also needs bwa's `.alt` file
+for that reference as `<fasta>.alt` in the folder. `build_reference.nf` does
+not make it, and `DupCaller.nf` stops at launch without it, because reads that
+match both a chromosome and an alternate contig would lose their mapping
+quality.
+
 A file already in the folder is not built again, so a rerun after a
 failure picks up where it stopped. Every run then reads the genome with:
 
 ```bash
-nextflow run nextflow/DupCaller.nf -profile crick \
-    --genome hg38 --genome_base /path/to/dupcaller_genomes ...
+nextflow run nextflow/DupCaller.nf -profile crick --genome hg38 ...
 ```
 
 The FASTA, germline VCF and masks are read from their Crick locations and
@@ -205,15 +218,18 @@ the genome, and calling time grows faster than BAM size: at 16 CPUs a
 
 | Process | CPUs | Memory | Time |
 |---|---|---|---|
-| `TRIM_BARCODES` | 1 | 4 GB | 12 h |
+| `TRIM_BARCODES` | 1 | 4 GB | 24 h |
 | `BWA_MEM2_SORT` | `threads` | 32 GB + 1 GB per CPU | 48 h |
 | `MARK_DUPLICATES` | 1 | 64 GB | 48 h |
 | `CALL_VARIANTS` | 1 per 5 GB of BAM, `threads` to 96 | 1.2 GB per GB of BAM, at least 32 GB | 72 h |
 | `ESTIMATE_BURDEN` | 1 | 16 GB | 4 h |
 
-A task killed for memory or time (exit 137, 143, 104, 134 or 139) is
+A task killed for memory or time (exit 137, 140, 143, 104, 134 or 139) is
 retried twice with the request scaled by the attempt number, but no task
-asks for more than 72 h, the longest NEMO extends a job to.
+asks for more than 72 h, the longest NEMO extends a job to. `CALL_VARIANTS`
+asks for 72 h at once, so it is not retried at the time limit (exit 140);
+`BWA_MEM2_SORT` and `MARK_DUPLICATES` go from 48 h to 72 h and are retried
+at it once.
 `max_cpus`, `max_memory` and `max_time` cap every request; the `crick`
 profile sets them for NEMO.
 
